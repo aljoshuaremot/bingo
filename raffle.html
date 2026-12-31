@@ -107,6 +107,7 @@ button:disabled{opacity:.45;cursor:default}
  #msg{bottom:150px}
 }
 #pair>.lg{position:absolute;top:2.4vh;right:2.4vh;width:min(34vh,40vw)}
+#sndTip{position:fixed;z-index:5;left:50%;top:2vh;transform:translateX(-50%);background:var(--go);color:var(--ink);border:0;font-size:max(17px,3.2vh);padding:.5em 1.1em;border-radius:99px;white-space:nowrap}
 body.tv #nav,body.tv #go,body.tv .host{display:none!important}
 body.tv #nav{display:none}
 body.tv{cursor:none}body.tv.awake{cursor:auto}
@@ -123,6 +124,7 @@ body.tv{cursor:none}body.tv.awake{cursor:auto}
  <nav id="nav"><button id="bPl">Players</button><button id="bIt">Prizes</button><button id="bWi">Winners</button><button id="bTv">TV</button><button id="bSe">Setup</button></nav>
 </div>
 <p id="msg" role="status" hidden></p>
+<button id="sndTip" hidden>Press OK on the TV remote to turn on the sound</button>
 
 <style>
 #win{position:fixed;top:0;left:0;right:0;bottom:0;z-index:4;overflow:hidden;background:var(--blue);display:grid}
@@ -229,7 +231,7 @@ body.tv #wlist small{color:#fff;font-size:2.3vh}
  <div class="bar"><h2 id="hSe">Setup</h2><button data-close>Done</button></div>
  <label>Raffle name<input type="text" id="fTitle" maxlength="40" autocomplete="off"></label>
  <label>Draw length<select id="fLen"><option value="4">Quick, 4 seconds</option><option value="8">Normal, 8 seconds</option><option value="13">Suspense, 13 seconds</option></select></label>
- <label>Sound<select id="fSnd"><option value="auto">On the TV, or here if no TV is connected</option><option value="phone">On this device</option><option value="off">Off</option></select></label>
+ <label>Sound<select id="fSnd"><option value="auto">On the TV, or here if no TV is linked</option><option value="phone">On this phone only</option><option value="off">Off</option></select></label>
  <label class="chk"><input type="checkbox" id="fAgain">Winners can win again</label>
  <div class="row"><button id="bFull">Full screen</button><button id="cWins">Clear winners</button><button id="cAll">Remove all players</button><button id="cIts">Remove all prizes</button></div>
 </div></dialog>
@@ -390,13 +392,21 @@ function confetti(){
 }
 
 /* ---------- sound ---------- */
-let ac;
-function unlock(){try{ac=ac||new (self.AudioContext||self.webkitAudioContext)();ac.resume()}catch{}if(self.speechSynthesis&&!speechSynthesis.speaking)try{speechSynthesis.speak(new SpeechSynthesisUtterance(''))}catch{}}
-const mute=voice=>S.snd==='off'||(role==='tv'?S.snd==='phone'||(voice&&!hasVoice()):S.snd==='auto'&&tvOn()&&!(voice&&!tvVoice));
-function tone(f,len,type,vol,at=0){if(!ac||ac.state!=='running'||mute())return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+at;o.type=type;o.frequency.value=f;if(f<100)o.frequency.exponentialRampToValueAtTime(35,t+len);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+len);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+len)}
+let ac,out;
+/* on the TV, the home screen starts the sound with the button press there and shares it with this page */
+function unlock(){
+ try{if(!ac){ac=framed&&parent.partyAudio||new (self.AudioContext||self.webkitAudioContext)();ac.addEventListener('statechange',soundUI)}if(ac.state!=='running')ac.resume().then(soundUI,()=>{})}catch{}
+ if(self.speechSynthesis&&!speechSynthesis.speaking)try{speechSynthesis.speak(new SpeechSynthesisUtterance(''))}catch{}
+}
+const soundOk=()=>!!ac&&ac.state==='running';
+/* a phone linked to a TV stays silent; the TV makes every sound */
+const mute=()=>S.snd==='off'||(role==='tv'?S.snd==='phone':role==='remote'&&S.snd!=='phone');
+function speaker(){if(!out||out.context!==ac){out=ac.createGain();out.gain.value=role==='tv'?2:1;const c=ac.createDynamicsCompressor();out.connect(c).connect(ac.destination)}return out}
+function soundUI(){const b=$('sndTip');if(b)b.hidden=!(role==='tv'&&link.owner&&!soundOk()&&!mute())}
+function tone(f,len,type,vol,at=0){if(!ac||ac.state!=='running'||mute())return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+at;o.type=type;o.frequency.value=f;if(f<100)o.frequency.exponentialRampToValueAtTime(35,t+len);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+len);o.connect(g).connect(speaker());o.start(t);o.stop(t+len)}
 function fanfare(){[[523,0],[523,.13],[523,.26],[698,.39],[880,.62],[1047,.85]].forEach(([f,a],i)=>{tone(f,i>4?.9:.22,'square',.14,a);tone(f/2,i>4?.9:.22,'sawtooth',.12,a)})}
 const hasVoice=()=>!!(self.speechSynthesis&&speechSynthesis.getVoices().length);
-function speak(t){if(!self.speechSynthesis||mute(true))return;setTimeout(()=>{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t),v=speechSynthesis.getVoices().find(v=>/^(fil|tl)/i.test(v.lang));if(v)u.voice=v;else u.lang='en-US';u.rate=.95;speechSynthesis.speak(u)},1500)}
+function speak(t){if(!self.speechSynthesis||mute())return;setTimeout(()=>{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t),v=speechSynthesis.getVoices().find(v=>/^(fil|tl)/i.test(v.lang));if(v)u.voice=v;else u.lang='en-US';u.rate=.95;speechSynthesis.speak(u)},1500)}
 if(self.speechSynthesis)speechSynthesis.getVoices();
 
 /* ---------- players ---------- */
@@ -498,7 +508,7 @@ const full=()=>{const r=document.documentElement;(document.fullscreenElement?doc
 $('bFull').onclick=full;
 $('go').onclick=go;$('bPl').onclick=openPl;$('bIt').onclick=openIt;$('pz').onclick=()=>role!=='tv'&&!spinning&&openIt();$('bWi').onclick=openWi;
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
-document.addEventListener('pointerdown',unlock,{once:true});
+['pointerdown','keydown','click'].forEach(e=>document.addEventListener(e,()=>{if(!soundOk())unlock()},true));
 document.addEventListener('keydown',e=>{if(e.key==='f'&&!e.target.closest('input,textarea'))full();if(role!=='tv'&&e.key===' '&&!e.repeat&&!document.querySelector('dialog[open]')&&!e.target.closest('button,input,textarea')){e.preventDefault();$('win').hidden?go():closeWin()}});
 new ResizeObserver(()=>{if(!spinning)grid()}).observe($('gridBox'));
 
@@ -509,7 +519,7 @@ const RELAYS=self.RAFFLE_RELAYS||['wss://broker.emqx.io:8084/mqtt','wss://broker
 /* inside the home screen on the TV, that page keeps the full screen and the phone link */
 let framed=false;try{framed=self!==top&&!!parent.partyHome}catch(e){}
 const inClaude=!!self.claude||/claude/.test(location.hostname);
-let link={},key,topic,socks=[],lastQ=0,lastMsg=null,seen=0,tvVoice=false,taking=false,beat,note='',txq=Promise.resolve(),lock,wakeT,needT,lastRound='',hearT=0;
+let link={},key,topic,socks=[],lastQ=0,lastMsg=null,seen=0,tvVoice=false,tvSnd=true,taking=false,beat,note='',txq=Promise.resolve(),lock,wakeT,needT,lastRound='',hearT=0;
 const sent={},me=()=>link.id,online=()=>socks.some(s=>s.up);
 function tvOn(){return role==='remote'&&Date.now()-seen<16000}
 const cleanCode=t=>t.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,8);
@@ -565,7 +575,7 @@ function push(){
  lastQ=Math.max(lastQ+1,Date.now());lastMsg={t:'s',id:me(),q:lastQ,take:taking,s:S,log:$('dWi').open};tx(lastMsg);
 }
 const need=()=>[...new Set(S.players.concat(S.items).map(p=>p.pic).filter(i=>i&&!pics[i]))];
-function hi(){tx({t:'hi',owner:link.owner||'',q:lastQ,voice:hasVoice(),need:need().slice(0,5)})}
+function hi(){if(!soundOk())unlock();soundUI();if(!$('sndTip').hidden&&!document.querySelector('dialog[open]'))$('sndTip').focus();tx({t:'hi',snd:soundOk(),owner:link.owner||'',q:lastQ,voice:hasVoice(),need:need().slice(0,5)})}
 function hear(m){
  if(role==='tv'){
   if(m.t==='img'){if(pics[m.id])return;pics[m.id]=m.img;small(m.id).then(()=>{if(!spinning)draw();clearTimeout(needT);needT=setTimeout(()=>need().length&&hi(),250)});return}
@@ -583,7 +593,8 @@ function hear(m){
  }else if(role==='remote'&&m.t==='hi'){
   if(m.owner&&m.owner!==me()){if(taking)push();else unlink('Another phone took over this TV.');return}
   const was=tvOn();if(m.owner===me())taking=false;
-  seen=Date.now();tvVoice=m.voice;if(!was)linkUI();
+  const had=tvSnd;tvSnd=m.snd!==false;seen=Date.now();tvVoice=m.voice;if(!was||had!==tvSnd)linkUI();
+  if(!tvSnd&&had&&S.snd==='auto')say1('The TV sound is blocked. Press OK on the TV remote once to turn it on.');
   if(!lastMsg)push();else if(m.q<lastMsg.q&&Date.now()-lastMsg.q>1200)push();
   m.need.forEach(id=>{if(pics[id]&&!(id in sent&&Date.now()-sent[id]<3000)){sent[id]=Date.now();tx({t:'img',id,img:pics[id]})}});
  }
@@ -592,7 +603,7 @@ function linkUI(){
  document.body.classList.toggle('tv',role==='tv');
  $('bTv').textContent=role==='remote'?(tvOn()?'TV on':'TV…'):'TV';
  $('lPair').hidden=role==='remote'||inClaude;$('lOff').hidden=role!=='remote';
- const t=inClaude?'Linking a phone and a TV works on your own web copy of this page, such as GitHub Pages. This copy inside Claude runs on one screen.':role==='remote'?(tvOn()?'Connected. The TV shows the raffle and this phone runs it.':online()?'Looking for the TV. Keep the raffle page open on it.':'Connecting to the internet relay.'):note;
+ const t=inClaude?'Linking a phone and a TV works on your own web copy of this page, such as GitHub Pages. This copy inside Claude runs on one screen.':role==='remote'?(tvOn()?'Connected. The TV shows the raffle and this phone runs it.'+(S.snd!=='auto'?'':tvSnd?' Sound plays on the TV.':' The TV sound is blocked: press OK on the TV remote once.'):online()?'Looking for the TV. Keep the raffle page open on it.':'Connecting to the internet relay.'):note;
  $('lNote').textContent=t;$('lNote').hidden=!t;
 }
 function unlink(why){const tv=role==='tv';role='';link={};hangUp();lastMsg=null;lastQ=0;taking=false;note=why||'';saveLink();$('pair').hidden=true;linkUI();if(tv)location.replace(location.pathname);else if(why&&!document.querySelector('dialog[open]'))$('dTv').showModal()}
@@ -638,7 +649,7 @@ self.addEventListener('online',()=>socks.forEach(s=>s.poke()));
 self.addEventListener('hashchange',()=>{if(/^#(join-|tv$)/.test(location.hash))linkStart()});
 
 (async()=>{
- try{const o=JSON.parse(localStorage.getItem(KEY));if(o&&o.players)S={...S,...o}}catch{}
+ try{const o=JSON.parse(localStorage.getItem(KEY));if(o&&o.players)S={...S,...o};if(!S.sv){if(S.snd==='phone')S.snd='auto';S.sv=1}}catch{}
  draw();await loadPics();draw();idle(500);linkStart();
  const r=S.round;if(role!=='tv'&&r&&$('pair').hidden){if(r.state==='spin')finish(r);else showWin(r)}
  if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{for(const k in wid)delete wid[k];draw()});

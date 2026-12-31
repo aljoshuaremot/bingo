@@ -187,6 +187,8 @@ function beTv(){
  role='tv';lastQ=0;note='';share();awake();
  const paint=()=>{const q=qrcode(0,'M');q.addData(location.href.split('#')[0]+'#join-'+link.code);q.make();$('qr').innerHTML=q.createSvgTag({cellSize:4,margin:0,scalable:true});linkUI()};
  if(self.qrcode)paint();else(function load(l){if(!l.length)return;const x=document.createElement('script');x.src=l[0];x.onload=()=>role==='tv'&&paint();x.onerror=()=>load(l.slice(1));document.head.append(x)})(['https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js','https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js']);
+ /* this button press is what lets the TV play sound, so start it here and share it with the games */
+ try{if(!self.partyAudio){const C=self.AudioContext||self.webkitAudioContext;self.partyAudio=new C();const o=partyAudio.createOscillator(),g=partyAudio.createGain();g.gain.value=.08;o.frequency.value=660;o.connect(g).connect(partyAudio.destination);o.start();o.stop(partyAudio.currentTime+.15)}partyAudio.resume()}catch(e){}
  const r=document.documentElement;if(r.requestFullscreen&&!document.fullscreenElement)r.requestFullscreen().catch(()=>{});
  linkUI();$('bingo').focus();connect()}
 $('bTv').onclick=beTv;$('bPh').onclick=()=>{$('err').hidden=true;$('dPh').showModal()};$('x').onclick=()=>$('dPh').close();
