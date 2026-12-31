@@ -84,6 +84,8 @@ button:disabled{opacity:.45;cursor:default}
  #msg{bottom:150px}
 }
 .lg{background:#111114;border-radius:8px;padding:8px 12px;height:auto;display:block}
+.home{flex:none;display:inline-grid!important;place-items:center;width:44px;min-width:44px;height:44px;min-height:44px!important;padding:0!important}body.tv .home,.home[hidden]{display:none!important}
+#top{position:relative}#home{position:absolute;left:10px;top:10px;border-width:1px}@media (orientation:portrait){#top{padding:8px 60px!important}#top h1{font-size:clamp(20px,6.4vw,60px)}}@media (orientation:landscape){#home{left:0;top:2.4vh}}
 #win>.lg,#pair>.lg{position:absolute;top:2.4vh;right:2vw;width:min(38vh,21vw)}
 @media (orientation:landscape){#top .lg{display:none}}
 @media (orientation:portrait){#top{flex-direction:column;gap:4px}#top h1{max-width:100%}.lg{padding:5px 9px;border-radius:6px}#top .lg{width:150px}#win>.lg,#pair>.lg{width:150px;top:12px;right:12px}}
@@ -92,7 +94,7 @@ body.tv #nav{display:none}
 body.tv{cursor:none}body.tv.awake{cursor:auto}
 </style>
 <div id="app">
- <header id="top"><h1 id="title">New Year raffle</h1><img class="lg" alt="remotcontrolled"></header>
+ <header id="top"><button type="button" class="home" id="home" aria-label="All games" title="All games"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M12 3 2 11.5h3V21h5.5v-6h3v6H19v-9.500h3z"/></svg></button><h1 id="title">New Year raffle</h1><img class="lg" alt="remotcontrolled"></header>
  <section id="hero" aria-label="Highlighted player"><div class="q" id="hQ">?</div><img id="hImg" alt="" hidden><div class="plate"><h2 id="hName"></h2></div></section>
  <section id="gridBox" aria-label="Players"><div id="grid"></div></section>
  <section id="side" aria-label="Prize">
@@ -468,6 +470,8 @@ new ResizeObserver(()=>{if(!spinning)grid()}).observe($('gridBox'));
  The phone runs the raffle and sends its state; the TV only shows it.
  Messages and photos go through free public MQTT relays, encrypted with a key made from the pairing code. */
 const RELAYS=self.RAFFLE_RELAYS||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+/* inside the home screen on the TV, that page keeps the full screen and the phone link */
+let framed=false;try{framed=self!==top&&!!parent.partyHome}catch(e){}
 const inClaude=!!self.claude||/claude/.test(location.hostname);
 let link={},key,topic,socks=[],lastQ=0,lastMsg=null,seen=0,tvVoice=false,taking=false,beat,note='',txq=Promise.resolve(),lock,wakeT,needT,lastRound='',hearT=0;
 const sent={},me=()=>link.id,online=()=>socks.some(s=>s.up);
@@ -570,14 +574,15 @@ function beTv(){
  link=old.role==='tv'&&old.code?{code:old.code,owner:old.owner}:{code:Array.from({length:8},()=>AB[rnd(32)]).join('')};
  role='tv';lastQ=0;S={...S,players:[],items:[],wins:[],cur:null,round:null};seenP=null;saveLink();awake();linkUI();draw();unlock();
  $('pGo').hidden=true;pairText();
- const url=location.href.split('#')[0]+'#join-'+link.code;
+ const url=framed?parent.location.href.split('#')[0]+'#join-'+link.code+'-raffle':location.href.split('#')[0]+'#join-'+link.code;
  const paintQ=()=>{const q=qrcode(0,'M');q.addData(url);q.make();$('qr').innerHTML=q.createSvgTag({cellSize:4,margin:0,scalable:true});$('qr').hidden=false};
  if(self.qrcode)paintQ();else(function get(l){if(!l.length)return;const x=document.createElement('script');x.src=l[0];x.onload=()=>role==='tv'&&paintQ();x.onerror=()=>get(l.slice(1));document.head.append(x)})(['https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js','https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js']);
- if(!document.fullscreenElement)full();connect();
+ if(!framed&&!document.fullscreenElement)full();connect();
 }
 function linkStart(){
  let l={};try{l=JSON.parse(localStorage.getItem(LKEY))||{}}catch{}
  const h=location.hash.match(/^#join-([A-Z0-9]{8})$/i);
+ if(location.hash==='#tvgo'&&!inClaude){history.replaceState(null,'',location.pathname);beTv();return}
  if(!inClaude){
   if(h){history.replaceState(null,'',location.pathname+location.search);join(h[1])}
   else if(l.role==='remote'&&l.code){role='remote';link={code:l.code,id:l.id};awake();connect()}
@@ -589,7 +594,8 @@ $('bTv').onclick=()=>{linkUI();$('dTv').showModal()};
 $('lTv').onclick=()=>{$('dTv').close();askTv()};
 $('cForm').onsubmit=e=>{e.preventDefault();const c=cleanCode($('fCode').value);if(c.length<8){note='The code has 8 letters and numbers. Check the TV and try again.';linkUI();return}$('fCode').value='';join(c)};
 $('lOff').onclick=()=>{tx({t:'bye',id:me()});setTimeout(unlink,600)};
-$('pGo').onclick=beTv;$('pNo').onclick=()=>unlink();
+$('pGo').onclick=beTv;$('pNo').onclick=()=>framed?parent.partyHome():unlink();
+$('home').hidden=inClaude;$('home').onclick=()=>location.href='./';
 document.addEventListener('mousemove',()=>{if(role==='tv'){document.body.classList.add('awake');clearTimeout(wakeT);wakeT=setTimeout(()=>document.body.classList.remove('awake'),4000)}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&role){socks.forEach(s=>s.poke());awake();linkUI()}});
 self.addEventListener('online',()=>socks.forEach(s=>s.poke()));
